@@ -2,7 +2,7 @@
 
 導入済みTinyBoxのローカルLLMに、日本語の音声入力・読み上げ・呼びかけ待受を追加します。
 
-**バージョン：1.2.1**
+**バージョン：1.2.2**
 
 ```text
 「もしもし」
@@ -31,8 +31,8 @@
 |---|---|
 | Dell Vostro 1520、Core2 Duo P8600、使用可能メモリ3.3GiB、Ubuntu Server 26.04 LTS | 1.2.0＋新しい受付案内で「日本の首都はどこですか」の全文認識、「東京」との正答、待受復帰を確認 |
 | 同じ実機の診断記録 | 認識入力と保存PCMのハッシュが一致。認識処理約4.5秒、回答生成14.1秒という1回の記録あり |
-| 本版1.2.1 | Windows上の65件の自動テスト成功。構文・配布整合性も確認 |
-| 1.2.1の新規導入・更新 | この新版インストーラ自体の実機適用は未確認 |
+| 本版1.2.2 | Windows上の66件の自動テスト成功。構文・配布整合性も確認 |
+| 1.2.2の新規導入・更新 | この新版インストーラ自体の実機適用は未確認 |
 | Raspberry Pi・CM5 | ARM64を環境検査の対象とする実装。実機動作は未確認 |
 | ネット回線を切った会話試験 | 未確認。外部APIを使用しない実装であることとは区別 |
 
@@ -55,11 +55,11 @@ Raspberry Pi OSや32bit環境は現在の検査対象外です。Ubuntu／CPUの
 
 ## 入手して計画を見る
 
-ソースは[このリポジトリ](https://github.com/Kawakami4649/TinyBox-Voice-Addon)から入手してください。以下は1.2.1の配布アーカイブをホームへ配置した例です。リリースURLやアーカイブの直接URLは、このREADMEでは仮定していません。
+ソースは[このリポジトリ](https://github.com/Kawakami4649/TinyBox-Voice-Addon)から入手してください。以下は1.2.2の配布アーカイブをホームへ配置した例です。リリースURLやアーカイブの直接URLは、このREADMEでは仮定していません。
 
 ```bash
 cd ~
-tar xzf TinyBox-Voice-Addon-1.2.1.tar.gz
+tar xzf TinyBox-Voice-Addon-1.2.2.tar.gz
 cd TinyBox-Voice-Addon
 sha256sum -c SHA256SUMS
 bash install.sh --plan
@@ -130,7 +130,7 @@ sudo bash install.sh --update
 
 手動版だけで`/etc/tinybox-voice/config.json`がない場合は、`--update`ではなく`--install`を使います。
 
-1.2.1への更新時は、旧標準返事の「はい、どうぞ。」「はい。」を新しい受付案内へ移行します。独自文言・返事なしは保持します。明示カスタム設定の記録がある場合も保持します。旧標準文言を明示して使い続ける場合は、更新時にも指定できます。
+1.2.2への更新時は、旧標準返事の「はい、どうぞ。」「はい。」を新しい受付案内へ移行します。独自文言・返事なしは保持します。明示カスタム設定の記録がある場合も保持します。旧標準文言を明示して使い続ける場合は、更新時にも指定できます。
 
 ```bash
 sudo bash install.sh --update --wake-reply 'はい。'
@@ -244,7 +244,7 @@ sudo bash install.sh --transcribe-file "$HOME/tinybox-voice-diagnostics/保存�
 | 誤認識が多い | 診断WAVを再生し、同じWAVを再認識。音量不足・音割れ・モデルの誤認識を切り分ける |
 | 録音の取りこぼしを案内される | journalのoverrun、キュー・遅延情報、他プロセスの負荷を確認 |
 | 正しく認識したのに回答が誤る | LLMの履歴・生成条件・モデル性能を別に評価する |
-| 音声設定変更後に停止 | statusとjournalを確認。1.2.1は再起動後のPCM受信まで待って完了とする |
+| 音声設定変更後に停止 | statusとjournalを確認。1.2.2は再起動後のPCM受信まで待って完了とする |
 
 呼びかけは専用ウェイクワードエンジンではなく、Voskの認識文を文字列照合します。周囲の会話やTVでも反応し得ます。「こんにちは」が「今日は」と認識されるなどの差は自動で同一視しません。
 
@@ -324,3 +324,20 @@ Mei音声：HTS Voice “Mei”、MMDAgent Project Team、Copyright (c) 2009–2
 - [MMDAgent公式サンプル](https://mmdagent-ex.dev/docs/run/)
 - [ALSA PCM](https://www.alsa-project.org/alsa-doc/alsa-lib/pcm.html)
 - [systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)
+
+
+## 1.2.2の初回導入修正とUSB音声
+
+初回導入中の `systemctl reset-failed tinybox-voice.service` の非ゼロ終了だけで設定が巻き戻る問題を修正しました。失敗状態の消去は補助処理として扱います。daemon-reloadやサービス起動の失敗は引き続きエラーとして扱い、設定を復元します。
+
+USB Composite Deviceが録音・再生とも `CARD=Device,DEV=0` として認識された環境の導入例です。名前は `arecord -l` と `aplay -l` で確認してください。
+
+```bash
+sudo bash install.sh --install \
+  --mic 'plughw:CARD=Device,DEV=0' \
+  --speaker 'plughw:CARD=Device,DEV=0'
+```
+
+管理版導入済みなら新版フォルダで `sudo bash install.sh --update`、音声機器の変更だけなら `--configure --mic ... --speaker ...` を使います。
+
+利用者はgmktecで同等のreset-failed修正を適用後、USBスピーカーでの再生を確認しました。新しい1.2.2配布物そのものの実機導入、USBマイク認識精度、音声会話全体の成功は未確認です。
