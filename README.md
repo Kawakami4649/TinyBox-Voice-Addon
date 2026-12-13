@@ -2,7 +2,7 @@
 
 導入済みTinyBoxのローカルLLMに、日本語の音声入力・読み上げ・呼びかけ待受を追加します。
 
-**バージョン：1.2.2**
+**バージョン：1.2.3**
 
 ```text
 「もしもし」
@@ -31,7 +31,7 @@
 |---|---|
 | Dell Vostro 1520、Core2 Duo P8600、使用可能メモリ3.3GiB、Ubuntu Server 26.04 LTS | 1.2.0＋新しい受付案内で「日本の首都はどこですか」の全文認識、「東京」との正答、待受復帰を確認 |
 | 同じ実機の診断記録 | 認識入力と保存PCMのハッシュが一致。認識処理約4.5秒、回答生成14.1秒という1回の記録あり |
-| 本版1.2.2 | Windows上の66件の自動テスト成功。構文・配布整合性も確認 |
+| 本版1.2.3 | Windows上の68件の自動テスト成功。構文・配布整合性も確認 |
 | 1.2.2の新規導入・更新 | この新版インストーラ自体の実機適用は未確認 |
 | Raspberry Pi・CM5 | ARM64を環境検査の対象とする実装。実機動作は未確認 |
 | ネット回線を切った会話試験 | 未確認。外部APIを使用しない実装であることとは区別 |
@@ -55,11 +55,11 @@ Raspberry Pi OSや32bit環境は現在の検査対象外です。Ubuntu／CPUの
 
 ## 入手して計画を見る
 
-ソースは[このリポジトリ](https://github.com/Kawakami4649/TinyBox-Voice-Addon)から入手してください。以下は1.2.2の配布アーカイブをホームへ配置した例です。リリースURLやアーカイブの直接URLは、このREADMEでは仮定していません。
+ソースは[このリポジトリ](https://github.com/Kawakami4649/TinyBox-Voice-Addon)から入手してください。以下は1.2.3の配布アーカイブをホームへ配置した例です。リリースURLやアーカイブの直接URLは、このREADMEでは仮定していません。
 
 ```bash
 cd ~
-tar xzf TinyBox-Voice-Addon-1.2.2.tar.gz
+tar xzf TinyBox-Voice-Addon-1.2.3.tar.gz
 cd TinyBox-Voice-Addon
 sha256sum -c SHA256SUMS
 bash install.sh --plan
@@ -88,7 +88,31 @@ aplay -l
 
 ### 2. インストールする
 
-以下はDellで使った録音ID`Webcam`、再生ID`Intel`の例です。**各環境のIDへ置き換え、一般ユーザーで実行してください。**
+**実際に接続している機器に合う例を1つ選んでください。** Dell用の `Webcam` / `Intel` は共通の名前ではありません。一般ユーザーのシェルで実行し、必要なコマンドだけsudoを使います。
+
+#### USBマイク＆スピーカーを使う例（Pi 5・小型PCなど）
+
+`arecord -l` と `aplay -l` の両方に次のように表示される場合の例です。カード番号は0や2など、接続環境で変わります。
+
+```text
+card 0: Device [USB Composite Device], device 0: USB Audio [USB Audio]
+```
+
+録音・再生ともIDが `Device`、デバイス番号が `0` なので、両方に同じ指定を使います。
+
+```bash
+ADMIN_USER=$(id -un)
+
+sudo bash install.sh --install --user "$ADMIN_USER" \
+  --mic 'plughw:CARD=Device,DEV=0' \
+  --speaker 'plughw:CARD=Device,DEV=0'
+```
+
+これはPi 5やgmktecで今回確認した機器表示に対応する例です。USB機器すべてのIDが `Device` になるわけではありません。別のIDなら実際の表示へ置き換えてください。HDMI再生先が並んでいても、USBスピーカーを使う場合はUSB側のIDを選びます。
+
+#### DellでUSBカメラのマイクと本体イヤホン端子を使う例
+
+Dell実機で使った録音IDは `Webcam`、再生IDは `Intel` です。この組み合わせが表示される端末だけで使ってください。
 
 ```bash
 ADMIN_USER=$(id -un)
@@ -97,6 +121,28 @@ sudo bash install.sh --install --user "$ADMIN_USER" \
   --mic 'plughw:CARD=Webcam,DEV=0' \
   --speaker 'plughw:CARD=Intel,DEV=0'
 ```
+
+`Cannot get card index for Webcam` や `No such device` が出る場合は、指定した機器名と `arecord -l` / `aplay -l` を照合してください。
+
+#### 導入後の試聴と機器の変更
+
+インストール完了後に確認します。`--test-speech` や `--check` は初回導入の代わりにはなりません。
+
+```bash
+sudo bash install.sh --test-speech \
+  --test-text 'こんにちは。USBスピーカーのテストです。'
+sudo bash install.sh --check
+```
+
+管理版が導入済みで、USB機器へ切り替える場合は再インストールではなく設定変更を使います。旧管理版を使っている場合は、先に新版フォルダで `sudo bash install.sh --update` を実行してください。
+
+```bash
+sudo bash install.sh --configure \
+  --mic 'plughw:CARD=Device,DEV=0' \
+  --speaker 'plughw:CARD=Device,DEV=0'
+```
+
+設定変更時はサービスを再起動します。`PROBE OK` は録音・無音再生・音声合成・LLM health等の検査結果であり、実際に音声が聞こえたことや会話の正しさは別に確認します。
 
 録音・再生がそれぞれ1候補なら対応する指定を省略できます。複数候補がある場合は、自動で推測して選ばず停止します。
 
@@ -117,6 +163,84 @@ sudo bash install.sh --install --user "$ADMIN_USER" \
 ```bash
 sudo systemctl cat tinybox-voice.service
 ```
+
+## スピーカー音量・マイク録音レベルの調整
+
+以下はUSB機器のカードIDが `Device` の例です。最初に `arecord -l` / `aplay -l` で確認し、実際のIDへ置き換えてください。DellのUSBカメラのマイクなら `Webcam`、本体イヤホン出力なら `Intel` など、入力と出力が別カードの場合もあります。
+
+### 画面で調整する（alsamixer）
+
+```bash
+alsamixer -c Device
+```
+
+- `F3`：再生側。Master、Speaker、Headphone、PCMなど、実際にある項目を左右キーで選び、上下キーで音量を調整します。
+- `M`：選択した再生項目のミュート切り替え。`MM` はミュート、`OO` は解除です。Masterと出力先の両方を確認してください。
+- `F4`：録音側。Mic、Captureなどを選び、上下キーで録音レベルを調整します。録音スイッチがある項目はSpaceで切り替え、CAPTURE表示を確認します。
+- `F5`：全項目、`F6`：カード選択、`Esc`：終了。
+
+項目名・スイッチの有無は機器ごとに異なります。出力は低めから上げ、録音は実際の声を録って確認します。Mic Boostがある場合も、上げ過ぎると雑音や音割れが増えます。USB機器に録音レベル調整機能がない場合もあります。
+
+### コマンドで確認・調整する（amixer）
+
+まず存在する項目を調べます。
+
+```bash
+amixer -c Device scontrols
+```
+
+次は `Speaker` と `Mic` が表示された場合だけ使う例です。項目がMasterやPCM、Capture等なら、その名前へ置き換えます。
+
+```bash
+# スピーカー：現在値を確認し、例として50%・ミュート解除
+amixer -c Device sget Speaker
+amixer -c Device sset Speaker 50% unmute
+
+# マイク：現在値を確認し、例として80%・録音有効
+amixer -c Device sget Mic
+amixer -c Device sset Mic 80% cap
+```
+
+`unmute` は再生スイッチ、`cap` は録音スイッチがある場合に使います。音量調整だけの項目では末尾の指定を外してください。`Unable to find simple control` は項目名が合っていない可能性があります。権限エラーなら、まず同じ確認コマンドにsudoを付けて比較してください。
+
+**80%は推奨値や感度を上げる指定ではなく、操作例です。** 既に100%なら80%へ下げると入力は小さくなります。以前のWebcamでは100%が0.00dB、80%が約-18.93dBでした。他の機器にも同じ換算は適用できません。`sget` に表示されるdB値と録音結果で判断してください。
+
+100%でも声が小さい場合は、まずマイクの距離・向き・物理的な音量つまみを確認します。ハードウェアの上限を超える増幅を、このアドオンの設定で行う機能はありません。
+
+### 録音して聞き比べる
+
+常駐サービスとのマイク競合を避けるため、一時停止してから8秒録音します。サービスが元々停止中だった場合は、最後のstartは必要なときだけ実行してください。
+
+```bash
+sudo systemctl stop tinybox-voice.service
+
+arecord -D plughw:CARD=Device,DEV=0 \
+  -f S16_LE -r 16000 -c 1 -d 8 ~/tinybox-level-check.wav
+
+aplay -D plughw:CARD=Device,DEV=0 ~/tinybox-level-check.wav
+
+sudo systemctl start tinybox-voice.service
+```
+
+録音中は普段の距離と声量で話します。声が小さい場合はマイク側、再生全体が小さい場合はスピーカー側を分けて調整してください。声が割れる場合は録音レベルやBoostを下げます。録音と再生に別カードを使う場合は、それぞれの `CARD=` を変更します。
+
+再生音のマイクへの回り込みを避けるには、スピーカー音量を控えめにし、距離や向きを調整します。最初の切り分けにはイヤホンも使えます。このアドオンにエコーキャンセルはありません。
+
+### 調整値を保存する
+
+聞き比べて適切な設定になったら、ALSAのミキサー状態を保存できます。
+
+```bash
+sudo alsactl store Device
+```
+
+これは音声アドオンのconfig.jsonとは別の保存です。再起動・USB再接続後に設定が維持されるか確認してください。復元動作はOSのALSAサービスや機器に依存し、デスクトップの音声管理機能が値を変更する場合もあります。必要に応じて保存値を手動復元できます。
+
+```bash
+sudo alsactl restore Device
+```
+
+録音したWAVには発話内容が残るため、公開用の配布物には含めないでください。
 
 ## 管理版から更新する
 
@@ -341,3 +465,20 @@ sudo bash install.sh --install \
 管理版導入済みなら新版フォルダで `sudo bash install.sh --update`、音声機器の変更だけなら `--configure --mic ... --speaker ...` を使います。
 
 利用者はgmktecで同等のreset-failed修正を適用後、USBスピーカーでの再生を確認しました。新しい1.2.2配布物そのものの実機導入、USBマイク認識精度、音声会話全体の成功は未確認です。
+
+
+## 1.2.3：システム共有ディレクトリの事前確認
+
+導入・更新・設定時、apt/pip・モデル取得より前に `/usr/share` と親パスの安全性を確認します。root以外の所有、グループ／その他への書込許可、シンボリックリンクを検出すると停止し、確認方法を表示します。安全チェックを緩めたり、所有者・権限を自動変更したりはしません。
+
+Pi 5の利用者環境では `/usr/share` がraspi5:raspi5・775だったため停止しました。通常のディレクトリであることを確認し、そのディレクトリ自体だけをroot:root・0755へ修正後、USB Composite Deviceを録音・再生の両方に指定して再導入し、PROBE OKとサービスactiveを確認しました。再帰的な権限変更は不要です。
+
+```bash
+sudo bash install.sh --install --user raspi5 \
+  --mic 'plughw:CARD=Device,DEV=0' \
+  --speaker 'plughw:CARD=Device,DEV=0'
+```
+
+機器名は各端末のarecord -l / aplay -lで確認してください。DellのWebcam/IntelをPiへそのまま流用しません。Piの基本検査成功は、スピーカー実音や音声会話全体の成功を証明するものではありません。今回の新しい1.2.3配布物そのものの実機適用も未確認です。
+
+管理版導入済みの場合は新版フォルダで `sudo bash install.sh --update` を実行します。
