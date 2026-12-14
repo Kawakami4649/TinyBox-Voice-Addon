@@ -80,11 +80,13 @@ bash install.sh --list-devices
 
 ```bash
 sudo apt install alsa-utils
-arecord -l
-aplay -l
+sudo arecord -l
+sudo aplay -l
 ```
 
 `card 1: Webcam`、`device 0`なら、録音先は`plughw:CARD=Webcam,DEV=0`です。機器名は機体ごとに異なります。カード番号ではなくIDを指定することで、番号の入れ替わりへの依存を減らせます。
+
+一般ユーザーでは `no soundcards found`、sudoでは一覧が表示される場合、音声機器の未接続ではなくアクセス権不足の可能性があります。`id` と `ls -l /dev/snd` で確認してください。通常ユーザーがaudioグループに入っていなくても、このインストーラは常駐サービスに `SupplementaryGroups=audio` を設定します。`/dev/snd` の権限を一括変更する必要はありません。sudoでも一覧が出ない場合は接続・ドライバーを確認します。
 
 ### 2. インストールする
 
@@ -92,7 +94,7 @@ aplay -l
 
 #### USBマイク＆スピーカーを使う例（Pi 5・小型PCなど）
 
-`arecord -l` と `aplay -l` の両方に次のように表示される場合の例です。カード番号は0や2など、接続環境で変わります。
+`sudo arecord -l` と `sudo aplay -l` の両方に次のように表示される場合の例です。カード番号は0や2など、接続環境で変わります。
 
 ```text
 card 0: Device [USB Composite Device], device 0: USB Audio [USB Audio]
@@ -122,7 +124,45 @@ sudo bash install.sh --install --user "$ADMIN_USER" \
   --speaker 'plughw:CARD=Intel,DEV=0'
 ```
 
-`Cannot get card index for Webcam` や `No such device` が出る場合は、指定した機器名と `arecord -l` / `aplay -l` を照合してください。
+`Cannot get card index for Webcam` や `No such device` が出る場合は、指定した機器名と `sudo arecord -l` / `sudo aplay -l` を照合してください。
+
+#### 内蔵マイク＆スピーカーを使う例（ProBook）
+
+ProBookの一覧では、録音・再生の両方に次のAnalog機器が表示されました。これは音声デバイスの認識確認であり、内蔵マイクでの録音やスピーカー実音の成功確認とは別です。
+
+```text
+card 0: PCH [HDA Intel PCH], device 0: 92HD91BXX Analog [92HD91BXX Analog]
+```
+
+この場合は録音・再生とも `PCH`、デバイス番号 `0` を指定します。HDMI側は内蔵スピーカーの指定には使いません。
+
+```bash
+ADMIN_USER=$(id -un)
+
+sudo bash install.sh --install --user "$ADMIN_USER" \
+  --mic 'plughw:CARD=PCH,DEV=0' \
+  --speaker 'plughw:CARD=PCH,DEV=0'
+```
+
+管理版が導入済みなら、機器変更は次の設定コマンドを使います。旧管理版の場合は先に新版フォルダで `sudo bash install.sh --update` を実行してください。
+
+```bash
+sudo bash install.sh --configure \
+  --mic 'plughw:CARD=PCH,DEV=0' \
+  --speaker 'plughw:CARD=PCH,DEV=0'
+```
+
+`PCH` はこの端末でのIDです。別端末では `sudo arecord -l` と `sudo aplay -l` の実際のカードID・デバイス番号へ置き換えてください。USB機器の例の `Device` やDellの `Webcam` / `Intel` をそのまま流用しないでください。
+
+内蔵マイクと外部マイク端子が同じAnalogデバイスに属する場合は、ミキサーで入力元を選ぶ必要があります。
+
+```bash
+sudo alsamixer -c PCH
+```
+
+- `F3`：Master・Speakerなどのミュートと音量を確認。再生ミュートは `M` で切り替えます。
+- `F4`：Internal MicやInput Sourceがあれば内蔵マイクを選択し、録音レベルを調整。録音スイッチがある項目はSpaceで有効にします。
+- 項目名は機種ごとに異なります。Analog録音デバイスがあるだけでは、物理的な内蔵マイクの搭載は保証されません。
 
 #### 導入後の試聴と機器の変更
 
@@ -166,7 +206,7 @@ sudo systemctl cat tinybox-voice.service
 
 ## スピーカー音量・マイク録音レベルの調整
 
-以下はUSB機器のカードIDが `Device` の例です。最初に `arecord -l` / `aplay -l` で確認し、実際のIDへ置き換えてください。DellのUSBカメラのマイクなら `Webcam`、本体イヤホン出力なら `Intel` など、入力と出力が別カードの場合もあります。
+以下はUSB機器のカードIDが `Device` の例です。最初に `sudo arecord -l` / `sudo aplay -l` で確認し、実際のIDへ置き換えてください。DellのUSBカメラのマイクなら `Webcam`、本体イヤホン出力なら `Intel` など、入力と出力が別カードの場合もあります。
 
 ### 画面で調整する（alsamixer）
 
@@ -454,7 +494,7 @@ Mei音声：HTS Voice “Mei”、MMDAgent Project Team、Copyright (c) 2009–2
 
 初回導入中の `systemctl reset-failed tinybox-voice.service` の非ゼロ終了だけで設定が巻き戻る問題を修正しました。失敗状態の消去は補助処理として扱います。daemon-reloadやサービス起動の失敗は引き続きエラーとして扱い、設定を復元します。
 
-USB Composite Deviceが録音・再生とも `CARD=Device,DEV=0` として認識された環境の導入例です。名前は `arecord -l` と `aplay -l` で確認してください。
+USB Composite Deviceが録音・再生とも `CARD=Device,DEV=0` として認識された環境の導入例です。名前は `sudo arecord -l` と `sudo aplay -l` で確認してください。
 
 ```bash
 sudo bash install.sh --install \
@@ -479,6 +519,6 @@ sudo bash install.sh --install --user raspi5 \
   --speaker 'plughw:CARD=Device,DEV=0'
 ```
 
-機器名は各端末のarecord -l / aplay -lで確認してください。DellのWebcam/IntelをPiへそのまま流用しません。Piの基本検査成功は、スピーカー実音や音声会話全体の成功を証明するものではありません。今回の新しい1.2.3配布物そのものの実機適用も未確認です。
+機器名は各端末のsudo arecord -l / sudo aplay -lで確認してください。DellのWebcam/IntelをPiへそのまま流用しません。Piの基本検査成功は、スピーカー実音や音声会話全体の成功を証明するものではありません。今回の新しい1.2.3配布物そのものの実機適用も未確認です。
 
 管理版導入済みの場合は新版フォルダで `sudo bash install.sh --update` を実行します。
